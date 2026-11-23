@@ -9377,7 +9377,7 @@ const ModalActividad = ({ actividad, fechaInicial, isDark, onCerrar, onGuardado 
             <Text style={etiqueta}>Actividad</Text>
             <TextInput style={campo} value={nombre} onChangeText={setNombre} placeholder="Ej. Reunión de jóvenes" placeholderTextColor={colors.textSub} />
             <Text style={etiqueta}>Lugar</Text>
-            <TextInput style={campo} value={lugar} onChangeText={setLugar} placeholder="Opcional" placeholderTextColor={colors.textSub} />
+            <TextInput style={campo} value={lugar} onChangeText={setLugar} placeholder="Opcional: dirección o link de Maps / Waze" placeholderTextColor={colors.textSub} autoCapitalize="none" />
             {interruptor('Dura varios días', varios, setVarios)}
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
@@ -10072,6 +10072,14 @@ function ResumenPeticionesScreen({ navigation }) {
   );
 }
 
+function CalendarioScreen({ navigation }) {// «Lugar» de una actividad: un link (Google Maps, Waze…) se abre tal cual; un domicilio se busca en Google Maps
+const esLinkUbicacion = (t) => /^https?:\/\/\S+$/i.test(String(t || '').trim());
+const abrirUbicacion = (lugar) => {
+  const t = String(lugar || '').trim();
+  if (!t) return;
+  Linking.openURL(esLinkUbicacion(t) ? t : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(t)}`);
+};
+
 function CalendarioScreen({ navigation }) {
   const { isDark } = useContext(ThemeContext);
   const colors = getColors(isDark);
@@ -10312,12 +10320,17 @@ function CalendarioScreen({ navigation }) {
               <Text style={{ fontSize: 15.5, fontWeight: '700', color: colors.textMain }}>{a.actividad}</Text>
               {a.lugar || varios ? (
                 <Text style={{ fontSize: 13, color: colors.textSub, marginTop: 3 }}>
-                  {[a.lugar, varios ? `Día ${diasEntre(a.fecha_inicio, sel) + 1} de ${diasEntre(a.fecha_inicio, a.fecha_fin) + 1}` : null].filter(Boolean).join(' · ')}
+                  {[esLinkUbicacion(a.lugar) ? 'Ver ubicación' : a.lugar, varios ? `Día ${diasEntre(a.fecha_inicio, sel) + 1} de ${diasEntre(a.fecha_inicio, a.fecha_fin) + 1}` : null].filter(Boolean).join(' · ')}
                 </Text>
               ) : null}
               {a.descripcion ? <Text style={{ fontSize: 13, color: colors.textSub, marginTop: 3 }}>{a.descripcion}</Text> : null}
             </View>
             <View style={{ flexDirection: 'row', gap: 8, marginLeft: 10 }}>
+              {a.lugar ? (
+                <TouchableOpacity onPress={() => abrirUbicacion(a.lugar)} hitSlop={4} accessibilityLabel={`Abrir ubicación de ${a.actividad}`} style={botonRedondo(false)}>
+                  <Feather name="map-pin" size={15} color={colors.textSub} />
+                </TouchableOpacity>
+              ) : null}
               {!yaPaso ? (
                 <TouchableOpacity
                   onPress={() => {
