@@ -10089,6 +10089,7 @@ function CalendarioScreen({ navigation }) {
   const [sel, setSel] = useState(hoy);
   const [abierta, setAbierta] = useState(false);
   const [actividades, setActividades] = useState([]);
+  const [errorCarga, setErrorCarga] = useState(false);
   const [mios, setMios] = useState([]);
   const [zona, setZona] = useState({ w: 0, h: 0 });
   const [arribaCuadricula, setArribaCuadricula] = useState(0);
@@ -10121,7 +10122,11 @@ function CalendarioScreen({ navigation }) {
       .from('actividades')
       .select('id, fecha_inicio, fecha_fin, hora, hora_fin, horarios, actividad, lugar, descripcion')
       .order('fecha_inicio', { ascending: true })
-      .then(({ data }) => setActividades(data || []));
+      .then(({ data, error }) => {
+        setErrorCarga(!!error);
+        if (!error) setActividades(data || []);
+      })
+      .catch(() => setErrorCarga(true));
   useEffect(() => {
     cargar();
     supabase
@@ -10249,7 +10254,7 @@ function CalendarioScreen({ navigation }) {
               <TouchableOpacity key={f} activeOpacity={0.7} onPress={() => tocarDia(f)} accessibilityLabel={`${d} de ${NOMBRES_MESES[numMes]}`} style={{ width: `${100 / 7}%`, height: altoCelda, alignItems: 'center', justifyContent: 'center' }}>
                 <View style={{ width: tamCirculo, height: tamCirculo, borderRadius: tamCirculo / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: esElegido ? colorFuerte : 'transparent', borderWidth: esHoy && !esElegido ? 1.5 : 0, borderColor: colorFuerte }}>
                   <Text style={{ fontSize: grande ? 17 : 15.5, fontWeight: esElegido || esHoy ? '800' : '500', color: esElegido ? textoFuerte : esHoy ? colorFuerte : pasado ? colors.textSub : colors.textMain, opacity: pasado && !esElegido ? 0.6 : 1 }}>{d}</Text>
-                  {hay ? <View style={{ position: 'absolute', bottom: grande ? 6 : 5, width: 5, height: 5, borderRadius: 3, backgroundColor: esElegido ? textoFuerte : colorFuerte, opacity: pasado && !esElegido ? 0.5 : 1 }} /> : null}
+                  {hay ? <View style={{ position: 'absolute', bottom: grande ? 5 : 4, width: 7, height: 7, borderRadius: 4, backgroundColor: esElegido ? textoFuerte : colorFuerte }} /> : null}
                 </View>
               </TouchableOpacity>
             );
@@ -10267,7 +10272,14 @@ function CalendarioScreen({ navigation }) {
         <Text style={{ flex: 1, fontSize: 20, fontWeight: '800', color: colors.textMain }}>{tituloDia}</Text>
         {listaSel.length ? <Text style={{ fontSize: 13, color: colors.textSub }}>{listaSel.length === 1 ? '1 actividad' : `${listaSel.length} actividades`}</Text> : null}
       </View>
-      {listaSel.length === 0 ? (
+      {errorCarga ? (
+        <View style={[tarjeta, { borderRadius: 24, paddingVertical: 14, paddingLeft: 20, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 10 }]}>
+          <Text style={{ flex: 1, fontSize: 14, color: colors.textMain }}>No se pudieron cargar las actividades. Revisa tu conexión.</Text>
+          <TouchableOpacity onPress={cargar} accessibilityLabel="Reintentar" style={{ height: 40, paddingHorizontal: 16, borderRadius: 999, backgroundColor: colorFuerte, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: textoFuerte }}>Reintentar</Text>
+          </TouchableOpacity>
+        </View>
+      ) : listaSel.length === 0 ? (
         <View style={[tarjeta, { borderRadius: 24, paddingVertical: 18, paddingHorizontal: 20 }]}>
           <Text style={{ fontSize: 14, color: colors.textSub }}>Sin actividades este día</Text>
         </View>
