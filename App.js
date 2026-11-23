@@ -10072,7 +10072,7 @@ function ResumenPeticionesScreen({ navigation }) {
   );
 }
 
-function CalendarioScreen({ navigation }) {// «Lugar» de una actividad: un link (Google Maps, Waze…) se abre tal cual; un domicilio se busca en Google Maps
+// «Lugar» de una actividad: un link (Google Maps, Waze…) se abre tal cual; un domicilio se busca en Google Maps
 const esLinkUbicacion = (t) => /^https?:\/\/\S+$/i.test(String(t || '').trim());
 const abrirUbicacion = (lugar) => {
   const t = String(lugar || '').trim();
