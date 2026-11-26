@@ -6103,6 +6103,7 @@ function CenaScreen({ navigation }) {
   const [alerta, setAlerta] = useState({ visible: false });
   const cerrarAlerta = () => setAlerta({ visible: false });
   const [abierto, setAbierto] = useState(null); // invitado pendiente que el administrador tocó
+  const [presideServicio, setPresideServicio] = useState(false); // quien preside los servicios de ese domingo también ve el rol
   useEffect(() => {
     cargarMapaNombres().then(setMapaNombres);
   }, []);
@@ -6111,6 +6112,8 @@ function CenaScreen({ navigation }) {
   const cargar = async () => {
     const { data } = await supabase.from('cena_turnos').select('*').eq('fecha', domingo).in('estado', ['invitado', 'confirmado']).order('posicion', { ascending: true });
     setTurnos(data || []);
+    const { data: servicios } = await supabase.from('programa_servicios').select('preside').eq('fecha', domingo);
+    setPresideServicio((servicios || []).some((r) => (r.preside || '').toLowerCase() === yo));
     setCargando(false);
   };
   useFocusEffect(
@@ -6121,7 +6124,9 @@ function CenaScreen({ navigation }) {
 
   const miTurno = turnos.find((t) => (t.nombre_usuario || '').toLowerCase() === yo);
   const confirmado = miTurno && miTurno.estado === 'confirmado';
-  const verRol = esAdmin || confirmado;
+  const verRol = esAdmin || confirmado || presideServicio;
+  // El administrador y quien preside los servicios de ese domingo ven también el diagrama (solo el administrador puede cambiar algo)
+  const verTodo = esAdmin || presideServicio;
   // El botón + para asignar a mano se habilita el sábado desde las 12:00 (y el domingo)
   const ahora = new Date();
   const puedeAsignar = esAdmin && ((ahora.getDay() === 6 && ahora.getHours() >= 12) || ahora.getDay() === 0);
@@ -6244,9 +6249,9 @@ function CenaScreen({ navigation }) {
               ) : null}
 
               {/* Rol de la semana: los participantes confirmados lo ven; el administrador ve también quién está pendiente */}
-              <View style={esAdmin && anchoCena >= 760 ? { flexDirection: 'row', alignItems: 'flex-start', gap: 14 } : null}>
+              <View style={verTodo && anchoCena >= 760 ? { flexDirection: 'row', alignItems: 'flex-start', gap: 14 } : null}>
               {verRol ? (
-                <View style={[tarjeta, esAdmin && anchoCena >= 760 ? { flex: 1 } : null]}>
+                <View style={[tarjeta, verTodo && anchoCena >= 760 ? { flex: 1 } : null]}>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSub, letterSpacing: 1, marginBottom: 6 }}>{`Rol del ${fechaLargaCena(domingo).replace(',', '')}`.toUpperCase()}</Text>
                   {[0, 1, 2, 3, 4, 5, 6].map((p) => {
                     const t = turnoDe(p);
@@ -6301,8 +6306,8 @@ function CenaScreen({ navigation }) {
                   })}
                 </View>
               ) : null}
-              {/* El administrador ve el diagrama con los 6 recorridos */}
-              {esAdmin ? (
+              {/* El administrador y quien preside ven el diagrama con los 6 recorridos */}
+              {verTodo ? (
                 <View style={[tarjeta, anchoCena >= 760 ? { width: 348 } : null]}>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textSub, letterSpacing: 1 }}>CÓMO SE REPARTE</Text>
                   <Text style={{ fontSize: 14, color: colors.textSub, marginTop: 4 }}>Toca un número para ver su recorrido.</Text>
