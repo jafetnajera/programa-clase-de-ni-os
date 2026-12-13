@@ -1312,10 +1312,19 @@ const cargarMapaNombres = async () => {
 // Reglas de distancia (función conflicto_dia en la base de datos):
 //  - para la iglesia: predicación, clase, presidir o Cena del Señor ese día; en domingo, también el anexo
 //  - para el anexo: el otro anexo ese día; en domingo, también todo lo de la iglesia
-const buscarConflictoDia = async (usuario, fecha, ignorar = {}, para = 'iglesia') => {
+const bus// Turno de una actividad: 'tarde' si su grupo dice "tarde" o su hora es pm (antes de las 12); si no, 'manana'
+const turnoDe = (texto) => {
+  if (!texto) return null;
+  const t = String(texto);
+  if (/tarde/i.test(t)) return 'tarde';
+  return /(^|[^0-9])([1-9]|1[01]):[0-9]{2}\s*pm/i.test(t) ? 'tarde' : 'manana';
+};
+const turnoFila = (f) => (f ? turnoDe(f.grupo || f.horario) : null);
+const turnoSolicitud = (s) => (s ? turnoDe(s.clase_asignada_id ? s.grupo_clase : s.titulo_tema) : null);
+const buscarConflictoDia = async (usuario, fecha, ignorar = {}, para = 'iglesia', turno = null) => {
   if (!usuario || !fecha) return null;
   const texto = (v) => (v ? String(v) : null);
-  const { data, error } = await supabase.rpc('conflicto_dia', { p_usuario: usuario, p_fecha: fecha, p_ign_rol: texto(ignorar.rolId), p_ign_clase: texto(ignorar.claseId), p_ign_anexo: texto(ignorar.anexoId), p_para: para });
+  const { data, error } = await supabase.rpc('conflicto_dia', { p_usuario: usuario, p_fecha: fecha, p_ign_rol: texto(ignorar.rolId), p_ign_clase: texto(ignorar.claseId), p_ign_anexo: texto(ignorar.anexoId), p_para: para, p_turno: para === 'anexo' ? null : turno });
   if (error) return null; // la base de datos lo vuelve a revisar al aceptar
   return data || null;
 };
@@ -1410,11 +1419,11 @@ const obtenerNotificaciones = async () => {
       if (s.estado === 'Pendiente' && (s.maestro_destino || '').toLowerCase() === yo) {
         items.push({ clave: `dir:${s.id}`, fecha: s.creado_en, accion: true, destino: irTablon(s), mensaje: `${nom(s.maestro_solicitante)} te pide apoyo`, detalle: cuando(s) });
       } else if (s.estado === 'Pendiente' && esClase && !s.maestro_destino && solicitante !== yo && soyElegibleClases && s.fecha_referencia) {
-        const conflicto = await buscarConflictoDia(usuarioActivoGlobal, s.fecha_referencia);
+        const conflicto = await buscarConflictoDia(usuarioActivoGlobal, s.fecha_referencia, {}, 'iglesia', turnoSolicitud(s));
         if (!conflicto) items.push({ clave: `gen:${s.id}`, fecha: s.creado_en, accion: true, destino: irTablon(s), mensaje: `${nom(s.maestro_solicitante)} pide apoyo y tú estás libre`, detalle: cuando(s) });
       }
       if (s.estado === 'Pendiente' && !esClase && s.grupo_clase === 'Predicaciones' && !s.maestro_destino && solicitante !== yo && soyElegiblePred && s.fecha_referencia) {
-        const conflictoPred = await buscarConflictoDia(usuarioActivoGlobal, s.fecha_referencia);
+        const conflictoPred = await buscarConflictoDia(usuarioActivoGlobal, s.fecha_referencia, {}, 'iglesia', turnoSolicitud(s));
         if (!conflictoPred) items.push({ clave: `gen-rol:${s.id}`, fecha: s.creado_en, accion: true, destino: irTablon(s), mensaje: `${nom(s.maestro_solicitante)} pide apoyo en una predicación y tú estás libre`, detalle: cuando(s) });
       }
       if (s.estado === 'Pendiente' && s.grupo_clase === 'Anexo' && !s.maestro_destino && solicitante !== yo && soyElegibleAnexo && s.fecha_referencia) {
@@ -1611,17 +1620,17 @@ const ModalSolicitarApoyo = ({ visible, maestrosElegibles, usuarioPropio, isDark
 
   const formatearFechaCorta = (fechaTexto) => new Date(fechaTexto + 'T00:00:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
 
-  const confirmarConChequeo = async (tipo, fechaOtra, idOtro) => {
+  const confirmarConChequeo = async (tipo, fechaOtra, idOtro, filaOtra = null) => {
     setAviso('');
     if (item) {
       const nombreDestino = ponerMayusculas(destino.nombre_completo || destino.nombre_usuario);
       const t = TIPOS_APOYO[tipoItem];
       const ignDestino = tipo === 'intercambio' ? t.ignorar(idOtro) : {};
-      const c1 = await buscarConflictoDia(destino.nombre_usuario, item.fecha, ignDestino, t.para);
+      const c1 = await buscarConflictoDia(destino.nombre_usuario, item.fecha, ignDestino, t.para, turnoFila(item));
       if (c1) return setAviso(`${nombreDestino} ya tiene ${c1}, así que no puede cubrirte.`);
       if (tipo === 'intercambio' && fechaOtra) {
         const ignPropio = t.ignorar(item.id);
-        const c2 = await buscarConflictoDia(item.nombre_usuario || usuarioPropio, fechaOtra, ignPropio, t.para);
+        const c2 = await buscarConflictoDia(item.nombre_usuario || usuarioPropio, fechaOtra, ignPropio, t.para, turnoFila(filaOtra));
         if (c2) return setAviso(`Ya tienes ${c2}, no puedes tomar esa fecha.`);
       }
     }
@@ -1718,7 +1727,7 @@ const ModalSolicitarApoyo = ({ visible, maestrosElegibles, usuarioPropio, isDark
               ) : (
                 <ScrollView style={{ maxHeight: 180 }}>
                   {fechasDestino.map((f) => (
-                    <TouchableOpacity key={f.id} onPress={() => confirmarConChequeo('intercambio', f.fecha, f.id)} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.cardBorder }}>
+                    <TouchableOpacity key={f.id} onPress={() => confirmarConChequeo('intercambio', f.fecha, f.id, f)} style={{ paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.cardBorder }}>
                       <Text style={{ color: colors.textMain, fontSize: 14 }}>
                         {formatearFechaCorta(f.fecha)} • {TIPOS_APOYO[tipoItem].detalle(f)}
                       </Text>
@@ -7622,9 +7631,9 @@ function TablonScreen({ navigation, route }) {
     if (!sol) return;
     const t = tipoApoyo(sol);
     setAvisoOferta('');
-    const c1 = await buscarConflictoDia(usuarioActivoGlobal, sol.fecha_referencia, t.ignorar(f.id), t.para);
+    const c1 = await buscarConflictoDia(usuarioActivoGlobal, sol.fecha_referencia, t.ignorar(f.id), t.para, turnoSolicitud(sol));
     if (c1) return setAvisoOferta(`Ya tienes ${c1}, así que no puedes tomar su fecha.`);
-    const c2 = await buscarConflictoDia(sol.maestro_solicitante, f.fecha, t.ignorar(sol[t.id]), t.para);
+    const c2 = await buscarConflictoDia(sol.maestro_solicitante, f.fecha, t.ignorar(sol[t.id]), t.para, turnoFila(f));
     if (c2) return setAvisoOferta(`${nombreBonito(sol.maestro_solicitante)} ya tiene ${c2}. Elige otra fecha.`);
     const { error } = await supabase.from('ofertas_intercambio').insert([{ solicitud_id: sol.id, ofertante: usuarioActivoGlobal, fecha_ofrecida_id: String(f.id), fecha_ofrecida: f.fecha, detalle: t.detalle(f) }]);
     if (error) return setAvisoOferta('No se pudo enviar: ' + error.message);
@@ -7681,16 +7690,16 @@ function TablonScreen({ navigation, route }) {
         const t = tipoApoyo(sol);
         const { data: otro } = await supabase
           .from(t.tabla)
-          .select('id, fecha, nombre_usuario')
+          .select('*')
           .eq('id', o.fecha_ofrecida_id)
           .maybeSingle();
         if (!otro || (otro.nombre_usuario || '').toLowerCase() !== (o.ofertante || '').toLowerCase()) {
           aviso('No se puede aceptar', `Esa fecha ya no le pertenece a ${nombreBonito(o.ofertante)}.`);
           return;
         }
-        const c1 = await buscarConflictoDia(o.ofertante, sol.fecha_referencia, t.ignorar(otro.id), t.para);
+        const c1 = await buscarConflictoDia(o.ofertante, sol.fecha_referencia, t.ignorar(otro.id), t.para, turnoSolicitud(sol));
         if (c1) return aviso('No se puede aceptar', `${nombreBonito(o.ofertante)} ya tiene ${c1}.`);
-        const c2 = await buscarConflictoDia(sol.maestro_solicitante, otro.fecha, t.ignorar(sol[t.id]), t.para);
+        const c2 = await buscarConflictoDia(sol.maestro_solicitante, otro.fecha, t.ignorar(sol[t.id]), t.para, turnoFila(otro));
         if (c2) return aviso('No se puede aceptar', `${nombreBonito(sol.maestro_solicitante)} ya tiene ${c2}.`);
                 const r = await aplicarCambio(sol, o.id);
         if (r.noDisponible) aviso('Ya no está disponible', 'Esta solicitud ya fue cubierta.');
@@ -7760,23 +7769,25 @@ function TablonScreen({ navigation, route }) {
           const esIntercambio = solicitud.tipo_intercambio === 'intercambio';
           const idOtro = solicitud[t.idOtro];
           let fechaOtra = null;
+          let filaOtra = null;
           if (esIntercambio && idOtro) {
             const { data: otro } = await supabase
               .from(t.tabla)
-              .select('fecha')
+              .select('*')
               .eq('id', idOtro)
               .single();
             fechaOtra = otro ? otro.fecha : null;
+            filaOtra = otro || null;
           }
           const ignAceptante = esIntercambio && idOtro ? t.ignorar(idOtro) : {};
-          const c1 = await buscarConflictoDia(usuarioActivoGlobal, solicitud.fecha_referencia, ignAceptante, t.para);
+          const c1 = await buscarConflictoDia(usuarioActivoGlobal, solicitud.fecha_referencia, ignAceptante, t.para, turnoSolicitud(solicitud));
           if (c1) {
             setTimeout(() => setAlerta({ visible: true, titulo: 'No se puede aceptar', mensaje: `Ya tienes ${c1}.`, onConfirmar: cerrarAlerta, isDark: isDark, themeColor: theme.main }), 500);
             return;
           }
           if (fechaOtra) {
             const ignSolicitante = t.ignorar(solicitud[t.id]);
-            const c2 = await buscarConflictoDia(solicitud.maestro_solicitante, fechaOtra, ignSolicitante, t.para);
+            const c2 = await buscarConflictoDia(solicitud.maestro_solicitante, fechaOtra, ignSolicitante, t.para, turnoFila(filaOtra));
             if (c2) {
               setTimeout(() => setAlerta({ visible: true, titulo: 'No se puede aceptar', mensaje: `${nombreBonito(solicitud.maestro_solicitante)} ya tiene ${c2} en la fecha que tomaría con el intercambio.`, onConfirmar: cerrarAlerta, isDark: isDark, themeColor: theme.main }), 500);
               return;
