@@ -1312,7 +1312,7 @@ const cargarMapaNombres = async () => {
 // Reglas de distancia (función conflicto_dia en la base de datos):
 //  - para la iglesia: predicación, clase, presidir o Cena del Señor ese día; en domingo, también el anexo
 //  - para el anexo: el otro anexo ese día; en domingo, también todo lo de la iglesia
-const bus// Turno de una actividad: 'tarde' si su grupo dice "tarde" o su hora es pm (antes de las 12); si no, 'manana'
+// Turno de una actividad: 'tarde' si su grupo dice "tarde" o su hora es pm (antes de las 12); si no, 'manana'
 const turnoDe = (texto) => {
   if (!texto) return null;
   const t = String(texto);
