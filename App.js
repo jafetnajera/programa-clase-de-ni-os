@@ -7991,7 +7991,7 @@ function AdminScreen({ navigation, route }) {
     // Sin "seccion" se ven las tarjetas; con "seccion" se abre esa categoría con sus opciones plegadas
   // El admin general ve todas; el encargado de niños solo «Clases de niños» y entra directo
   const esAdminGeneral = rolUsuarioActivoGlobal === 'administrador';
-  const seccionesPermitidas = Object.keys(SECCIONES_ADMIN).filter((k) => esAdminGeneral || (k === 'clases' && puedeArea('ninos')) || (k === 'peticiones' && puedeArea('peticiones')) || (k === 'jovenes' && puedeArea('jovenes')) || (k === 'anexo' && puedeArea('anexo')));
+  const seccionesPermitidas = Object.keys(SECCIONES_ADMIN).filter((k) => esAdminGeneral || (k === 'clases' && puedeArea('ninos')) || (k === 'peticiones' && puedeArea('peticiones')) || (k === 'jovenes' && puedeArea('jovenes')) || (k === 'anexo' && puedeArea('anexo')) || (k === 'bautismos' && puedeArea('anexo')));
   const seccionPedida = route?.params?.seccion;
   const seccion = seccionesPermitidas.includes(seccionPedida) ? seccionPedida : seccionesPermitidas.length === 1 ? seccionesPermitidas[0] : null;
   const columnasAdmin = useColumnas();
@@ -11807,6 +11807,7 @@ const fechaBautismo = (f) => {
   const d = new Date(f + 'T00:00:00');
   return `${d.getDate()} ${MESES_CORTOS[d.getMonth()].toLowerCase()} ${d.getFullYear()}`;
 };
+const LUGARES_BAUTISMO = ['Iglesia', 'Anexo Pesquería', 'Anexo San Nicolás'];
 const RegistroBautismos = ({ isDark }) => {
   const colors = getColors(isDark);
   const p = PALETA_MENU[isDark ? 'oscuro' : 'claro']['Bautismos'];
@@ -11815,6 +11816,10 @@ const RegistroBautismos = ({ isDark }) => {
   const [nombre, setNombre] = useState('');
   const [fecha, setFecha] = useState(fechaISO(new Date()));
   const [bautizo, setBautizo] = useState('');
+  const [lugar, setLugar] = useState('Iglesia');
+  const [otroLugar, setOtroLugar] = useState('');
+  const [observaciones, setObservaciones] = useState('');
+  const puedeBorrar = rolUsuarioActivoGlobal === 'administrador';
   const [editando, setEditando] = useState(null);
   const [busqueda, setBusqueda] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -11823,7 +11828,7 @@ const RegistroBautismos = ({ isDark }) => {
   const avisar = (titulo, mensaje) => setAlerta({ visible: true, titulo, mensaje, onConfirmar: cerrarAlerta, isDark });
   const cargar = async () => {
     try {
-      setLista(await traerTodo(() => supabase.from('bautismos').select('id, nombre_completo, fecha, bautizo, registrado_por, creado_en, editado_por, editado_en').order('fecha', { ascending: false }).order('id', { ascending: false })));
+      setLista(await traerTodo(() => supabase.from('bautismos').select('id, nombre_completo, fecha, bautizo, lugar, observaciones, registrado_por, creado_en, editado_por, editado_en').order('fecha', { ascending: false }).order('id', { ascending: false })));
     } catch (e) {
       setLista([]);
       avisar('Error', 'No se pudo cargar la lista de bautismos.');
@@ -11841,6 +11846,9 @@ const RegistroBautismos = ({ isDark }) => {
     setNombre('');
     setFecha(fechaISO(new Date()));
     setBautizo('');
+    setLugar('Iglesia');
+    setOtroLugar('');
+    setObservaciones('');
     setEditando(null);
   };
   const guardar = async (aunAsi = false) => {
@@ -11866,7 +11874,9 @@ const RegistroBautismos = ({ isDark }) => {
         isDark,
       });
     setGuardando(true);
-    const datos = { nombre_completo: ponerMayusculas(limpio), fecha, bautizo: bautizo.trim() || null };
+    const lugarFinal = lugar === 'Otro' ? otroLugar.replace(/\s+/g, ' ').trim() : lugar;
+    if (lugar === 'Otro' && !lugarFinal) return avisar('Falta el lugar', 'Escribe dónde fue el bautismo.');
+    const datos = { nombre_completo: ponerMayusculas(limpio), fecha, bautizo: bautizo.trim() || null, lugar: lugarFinal || null, observaciones: observaciones.trim() || null };
     const { error } = editando ? await supabase.from('bautismos').update(datos).eq('id', editando.id) : await supabase.from('bautismos').insert([datos]);
     setGuardando(false);
     if (error) return avisar('No se pudo guardar', error.code === '23505' ? 'Esa persona ya tiene su bautismo registrado en esa fecha.' : error.message);
@@ -11896,6 +11906,10 @@ const RegistroBautismos = ({ isDark }) => {
     setNombre(b.nombre_completo);
     setFecha(b.fecha);
     setBautizo(b.bautizo || '');
+    const conocido = LUGARES_BAUTISMO.includes(b.lugar || '');
+    setLugar(!b.lugar ? '' : conocido ? b.lugar : 'Otro');
+    setOtroLugar(b.lugar && !conocido ? b.lugar : '');
+    setObservaciones(b.observaciones || '');
   };
   // Sugerencias para «Quién lo bautizó»: hermanos de la app (se puede escribir cualquier nombre)
   const sugerencias = claveBautismo(bautizo).length >= 2 ? hermanos.filter((h) => claveBautismo(h.nombre_completo).includes(claveBautismo(bautizo)) && claveBautismo(h.nombre_completo) !== claveBautismo(bautizo)).slice(0, 5) : [];
@@ -11922,6 +11936,17 @@ const RegistroBautismos = ({ isDark }) => {
             ))}
           </View>
         ) : null}
+        {etiqueta('Lugar')}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {[...LUGARES_BAUTISMO, 'Otro'].map((l) => (
+            <TouchableOpacity key={l} onPress={() => setLugar(l)} style={{ paddingVertical: 9, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: lugar === l ? p.fondo : colors.cardBorder, backgroundColor: lugar === l ? p.fondo : 'transparent' }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '700', color: lugar === l ? p.texto : colors.textMain }}>{l}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        {lugar === 'Otro' ? <TextInput value={otroLugar} onChangeText={setOtroLugar} placeholder="¿Dónde fue?" placeholderTextColor={colors.textSub} style={[campo, { marginTop: 8 }]} /> : null}
+        {etiqueta('Observaciones (opcional)')}
+        <TextInput value={observaciones} onChangeText={setObservaciones} placeholder="Algún dato extra" placeholderTextColor={colors.textSub} style={[campo, { height: 80, paddingTop: 12, textAlignVertical: 'top' }]} multiline />
         <Text style={{ fontSize: 12, color: colors.textSub, marginTop: 10 }}>{editando ? `Registró: ${nombreDe(editando.registrado_por)}` : `Registra: ${nombreDe(usuarioActivoGlobal)}`}</Text>
         <TouchableOpacity onPress={() => guardar()} disabled={guardando} style={{ height: 50, borderRadius: 999, backgroundColor: p.fondo, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, marginTop: 14, opacity: guardando ? 0.7 : 1 }}>
           {guardando ? <ActivityIndicator color={p.texto} /> : <Feather name={editando ? 'check' : 'plus'} size={17} color={p.texto} />}
@@ -11960,15 +11985,18 @@ const RegistroBautismos = ({ isDark }) => {
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14.5, fontWeight: '700', color: colors.textMain }}>{b.nombre_completo}</Text>
                   <Text style={{ fontSize: 12.5, color: colors.textSub, marginTop: 2 }}>
-                    {b.bautizo ? `Bautizó: ${b.bautizo}` : 'Sin dato de quién bautizó'} · Registró: {nombreDe(b.registrado_por)}
+                    {b.bautizo ? `Bautizó: ${b.bautizo}` : 'Sin dato de quién bautizó'}{b.lugar ? ` · ${b.lugar}` : ''} · Registró: {nombreDe(b.registrado_por)}
                   </Text>
+                  {b.observaciones ? <Text style={{ fontSize: 12.5, color: colors.textSub, marginTop: 2, fontStyle: 'italic' }}>{b.observaciones}</Text> : null}
                 </View>
                 <TouchableOpacity onPress={() => editar(b)} style={{ padding: 8 }} accessibilityLabel="Corregir">
                   <Feather name="edit-2" size={16} color={colors.textSub} />
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => borrar(b)} style={{ padding: 8 }} accessibilityLabel="Borrar">
-                  <Feather name="trash-2" size={16} color="#C97A7A" />
-                </TouchableOpacity>
+                {puedeBorrar ? (
+                  <TouchableOpacity onPress={() => borrar(b)} style={{ padding: 8 }} accessibilityLabel="Borrar">
+                    <Feather name="trash-2" size={16} color="#C97A7A" />
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ))}
           </View>
@@ -11991,9 +12019,9 @@ function ResumenBautismosScreen({ navigation }) {
   const [periodo, setPeriodo] = useState('anio');
   const [mapaNombres, setMapaNombres] = useState({});
   useEffect(() => {
-    if (!esAdmin) return;
+    if (!puedeArea('anexo')) return;
     cargarMapaNombres().then(setMapaNombres);
-    traerTodo(() => supabase.from('bautismos').select('id, nombre_completo, fecha, bautizo, registrado_por, creado_en').order('fecha', { ascending: true }).order('id', { ascending: true }))
+    traerTodo(() => supabase.from('bautismos').select('id, nombre_completo, fecha, bautizo, lugar, observaciones, registrado_por, creado_en').order('fecha', { ascending: true }).order('id', { ascending: true }))
       .then(setFilas)
       .catch(() => setError(true));
   }, []);
@@ -12017,16 +12045,16 @@ function ResumenBautismosScreen({ navigation }) {
   const descargar = () =>
     descargarTablaCSV(
       `bautismos_${nombreArchivoPeriodo(periodo)}_${hoy}.csv`,
-      ['Nombre completo', 'Fecha del bautismo', 'Quién lo bautizó', 'Quién lo registró', 'Registrado el'],
-      delPeriodo.map((b) => [b.nombre_completo, b.fecha, b.bautizo || '', registro(b.registrado_por), fechaISO(new Date(b.creado_en))]),
+      ['Nombre completo', 'Fecha del bautismo', 'Quién lo bautizó', 'Lugar', 'Observaciones', 'Quién lo registró', 'Registrado el'],
+      delPeriodo.map((b) => [b.nombre_completo, b.fecha, b.bautizo || '', b.lugar || '', b.observaciones || '', registro(b.registrado_por), fechaISO(new Date(b.creado_en))]),
     );
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background, alignItems: 'center' }]}>
       <EncabezadoResumen titulo="Bautismos" subtitulo="Resumen de bautismos" categoria="Bautismos" navigation={navigation} isDark={isDark} columnas={columnas} onDescargar={esAdmin && filas ? descargar : null} />
       <ScrollView style={{ width: '100%' }} contentContainerStyle={{ alignItems: 'center', paddingBottom: 30 }}>
         <View style={{ width: '95%', maxWidth: columnas >= 2 ? 1100 : 850, marginTop: 8 }}>
-          {!esAdmin ? (
-            <SinDatosResumen texto="Esta sección es solo para administradores." isDark={isDark} />
+          {!puedeArea('anexo') ? (
+            <SinDatosResumen texto="Esta sección es solo para administradores y encargados del anexo." isDark={isDark} />
           ) : (
             <>
               <PildorasResumen opciones={opcionesPeriodo((filas || []).map((b) => b.fecha))} valor={periodo} onCambiar={setPeriodo} categoria="Bautismos" isDark={isDark} />
@@ -12049,7 +12077,7 @@ function ResumenBautismosScreen({ navigation }) {
                       <ListaResumen lista={quienes} vacia="Sin bautismos en este periodo." isDark={isDark} armar={(x, i) => <FilaResumen key={x.nombre} primera={i === 0} avatar={inicialesDe(x.nombre)} nombre={x.nombre} etiqueta={x.n === 1 ? '1 bautismo' : `${x.n} bautismos`} categoria="Bautismos" isDark={isDark} />} />
                     </TarjetaResumen>
                     <TarjetaResumen titulo="Bautismos del periodo" subtitulo="Del más reciente al más antiguo" ancho={anchoTarjeta(columnas, columnas === 3)} isDark={isDark}>
-                      <ListaResumen lista={[...delPeriodo].reverse()} vacia="Sin bautismos en este periodo." isDark={isDark} armar={(b, i) => <FilaResumen key={b.id} primera={i === 0} avatar={inicialesDe(b.nombre_completo)} nombre={b.nombre_completo} detalle={b.bautizo ? `Bautizó: ${b.bautizo}` : 'Sin dato de quién bautizó'} etiqueta={fechaCorta(b.fecha)} categoria="Bautismos" isDark={isDark} />} />
+                      <ListaResumen lista={[...delPeriodo].reverse()} vacia="Sin bautismos en este periodo." isDark={isDark} armar={(b, i) => <FilaResumen key={b.id} primera={i === 0} avatar={inicialesDe(b.nombre_completo)} nombre={b.nombre_completo} detalle={`${b.bautizo ? `Bautizó: ${b.bautizo}` : 'Sin dato de quién bautizó'}${b.lugar ? ` · ${b.lugar}` : ''}`} etiqueta={fechaCorta(b.fecha)} categoria="Bautismos" isDark={isDark} />} />
                     </TarjetaResumen>
                   </View>
                 </>
