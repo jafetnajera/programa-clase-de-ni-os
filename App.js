@@ -6139,6 +6139,8 @@ function CenaScreen({ navigation }) {
   // El botón + para asignar a mano se habilita el sábado desde las 12:00 (y el domingo)
   const ahora = new Date();
   const puedeAsignar = esAdmin && ((ahora.getDay() === 6 && ahora.getHours() >= 12) || ahora.getDay() === 0);
+  // El mismo día de la Cena solo el administrador puede hacer cambios
+  const bloqueadoHoy = !esAdmin && domingo === fechaISO(ahora);
   const turnoDe = (p) => turnos.find((t) => t.posicion === p);
 
   const abrirAsignar = async (posicion, turnoActual = null) => {
@@ -6225,7 +6227,11 @@ function CenaScreen({ navigation }) {
                   <Text style={{ fontSize: 14, color: colors.textSub, marginTop: 4 }}>
                     {miTurno.posicion === 0 ? 'Para presidir' : `Para servir la mesa (posición ${miTurno.posicion})`} • {fechaLargaCena(domingo)}
                   </Text>
-                  <AccionesCena turno={miTurno.id} isDark={isDark} onHecho={() => cargar()} />
+                  {bloqueadoHoy ? (
+                    <Text style={{ fontSize: 13, color: colors.textSub, marginTop: 10 }}>Hoy ya no se pueden hacer cambios. Avísale a un administrador.</Text>
+                  ) : (
+                    <AccionesCena turno={miTurno.id} isDark={isDark} onHecho={() => cargar()} />
+                  )}
                 </View>
               ) : null}
 
@@ -6287,7 +6293,7 @@ function CenaScreen({ navigation }) {
                               <Feather name="edit-2" size={14} color={colors.textSub} />
                             </TouchableOpacity>
                           ) : null}
-                          {listo && miTurno && t.id === miTurno.id ? (
+                          {listo && miTurno && t.id === miTurno.id && !bloqueadoHoy ? (
                             <TouchableOpacity onPress={cancelarMiLugar} accessibilityLabel="Ya no puedo" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 2, marginRight: -8 }}>
                               <Feather name="x-circle" size={22} color="#C97A7A" />
                             </TouchableOpacity>
